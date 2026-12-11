@@ -78,6 +78,24 @@ test('CGB-007: interrupted reservations distinguish empty, malformed, and valid 
   equal((await fileState('- [X] CHK001 Is the requirement complete? [Completeness, Spec §1.1]\n')).status, 'VALID');
 });
 
+test('checklist validation accepts different IDs with the same checkbox state', async () => {
+  const entries = [
+    '- [X] CHK001 Is the requirement complete? [Completeness, Spec §1.1]',
+    '- [X] CHK002 Is the exception documented? [Clarity, Spec §1.2]',
+  ];
+  equal((await fileState(entries.join('\n'))).status, 'VALID');
+});
+
+test('checklist validation rejects a repeated ID across different checkbox states', async () => {
+  const entries = [
+    '- [X] CHK001 Is the requirement complete? [Completeness, Spec §1.1]',
+    '- [x] CHK001 Is the exception documented? [Clarity, Spec §1.2]',
+  ];
+  const result = await fileState(entries.join('\n'));
+  equal(result.status, 'MALFORMED');
+  ok(result.issues.includes('checklist file has duplicate checklist IDs'));
+});
+
 test('CGB-008: empty reservations regenerate while malformed files halt and valid files resume', () => {
   const checklist = read('../.github/sddp/workflows/generate-checklist/WORKFLOW.md');
   const planner = read('../.github/agents/_test-planner.md');
