@@ -24,7 +24,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function fixture({ tasksComplete = true, completed = true, manual = null } = {}) {
+function fixture({ tasksComplete = true, completed = true, manual = null, hasTasks = true } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "sddp-completion-"));
   roots.push(root);
   const feature = "specs/00001-test";
@@ -33,7 +33,7 @@ function fixture({ tasksComplete = true, completed = true, manual = null } = {})
   writeFileSync(path.join(root, "project-instructions.md"), "Instructions\n");
   writeFileSync(path.join(directory, "spec.md"), "Spec\n");
   writeFileSync(path.join(directory, "plan.md"), "Plan\n");
-  writeFileSync(path.join(directory, "tasks.md"), tasksComplete ? "- [X] T001 [P] Complete work\n" : "- [ ] T001 [P] Complete work\n");
+  if (hasTasks) writeFileSync(path.join(directory, "tasks.md"), tasksComplete ? "- [X] T001 [P] Complete work\n" : "- [ ] T001 [P] Complete work\n");
   writeFileSync(path.join(directory, "checklists/requirements.md"), "- [X] CHK001 Complete\n");
   if (manual !== null) writeFileSync(path.join(directory, "manual-test.md"), manual);
   if (completed) writeFileSync(path.join(directory, ".completed"), "Implementation complete\n");
@@ -157,3 +157,26 @@ test("CST-010: missing Git metadata fails closed", () => {
   strictEqual(state.QC_COMPLETE, false);
   match(state.COMPLETION_ISSUES.join("\n"), /cannot verify Git repository state/);
 });
+
+const completionCli = fileURLToPath(new URL("../scripts/derive-completion-state.mjs", import.meta.url));
+
+for (const [marker, issue] of [
+  [null, null],
+  [".completed", ".completed exists while tasks are incomplete"],
+  [".qc-passed", ".qc-passed exists while implementation is incomplete"],
+]) {
+  test(`missing tasks.md with ${marker ?? "no stale marker"} returns CLI state`, () => {
+    const value = fixture({ hasTasks: false, completed: false });
+    if (marker) writeFileSync(path.join(value.directory, marker), "Stale marker\n");
+    const state = JSON.parse(execFileSync(process.execPath, [completionCli, value.feature], {
+      cwd: value.root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    }));
+
+    strictEqual(state.IMPLEMENTATION_COMPLETE, false);
+    strictEqual(state.QC_COMPLETE, false);
+    strictEqual(state.COMPLETION_STATE, marker ? "inconsistent" : "implementation-pending");
+    if (issue) ok(state.COMPLETION_ISSUES.includes(issue));
+    else deepStrictEqual(state.COMPLETION_ISSUES, []);
+    strictEqual(existsSync(path.join(value.directory, "tasks.md")), false);
+  });
+}
