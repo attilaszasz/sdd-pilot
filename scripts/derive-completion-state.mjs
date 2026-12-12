@@ -26,7 +26,7 @@ function repositoryState(repoRoot, featureDir) {
 }
 
 function taskState(tasksBytes) {
-  if (tasksBytes === null) return { complete: false, hasTasks: false, blocking: false };
+  if (tasksBytes === null) return { complete: false, hasTasks: false, blocking: false, errors: [] };
 
   const parsed = parseTasks(tasksBytes);
   const blocking = !parsed.valid
